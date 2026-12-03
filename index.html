@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amigo Secreto</title>
+<style>
+body{margin:0}[hidden]{display:none!important}
+/* una columna: tarjeta de regalo; sorteo para quien organiza, revelado para cada participante */
+:root{--bg:#eef4f1;--card:#fff;--fg:#14302a;--muted:#52706a;--line:#c5d8d1;--accent:#b4235a;--on:#fff;--tag:#ffe7a3;--tagfg:#4a3500;
+--display:'Fraunces',Georgia,serif;--body:'Nunito Sans',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1f1b;--card:#172c26;--fg:#e8f3ee;--muted:#9dbbb2;--line:#2f4b43;--accent:#ff7aa8;--on:#2b0715;--tag:#5a4710;--tagfg:#ffefbd;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1f1b;--card:#172c26;--fg:#e8f3ee;--muted:#9dbbb2;--line:#2f4b43;--accent:#ff7aa8;--on:#2b0715;--tag:#5a4710;--tagfg:#ffefbd;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--body)}
+main{max-width:34rem;margin:auto;padding-block:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font:700 2.2rem/1.1 var(--display);margin:0 0 6px}
+h2{font:700 1.3rem var(--display);margin:0 0 8px}
+p{margin:0 0 12px;color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+label{display:block;font-weight:700;margin:10px 0 4px}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+button{font:700 1rem var(--body);padding:11px 16px;border-radius:8px;border:2px solid var(--accent);background:var(--accent);color:var(--on);cursor:pointer;margin-top:12px}
+button.alt{background:transparent;color:var(--accent)}
+:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+ul{list-style:none;padding:0;margin:0}
+li{border-top:1px solid var(--line);padding:12px 0}
+li strong{display:block}
+textarea{width:100%;font:13px ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical;overflow-wrap:anywhere}
+li button{margin-top:6px;padding:7px 14px}
+.name{font:700 2.4rem/1.2 var(--display);background:var(--tag);color:var(--tagfg);border-radius:10px;padding:22px 12px;text-align:center;overflow-wrap:anywhere}
+.err{color:var(--accent);font-weight:700;margin-top:10px}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Nunito+Sans:wght@400;700&display=swap">
+</head>
+<body>
+<main>
+<h1>Amigo Secreto</h1>
+
+<section id="ver">
+<h2>Ver a quién me tocó</h2>
+<p>Pega el código que te mandó la persona organizadora.</p>
+<label for="code">Tu código</label>
+<input id="code" autocomplete="off">
+<button id="open">Continuar</button>
+<div id="result" aria-live="polite"></div>
+</section>
+
+<section id="org">
+<h2>Organizar el sorteo</h2>
+<p>Solo una persona hace esto, una sola vez. Escribe los 7 nombres.</p>
+<form id="form">
+<div id="fields"></div>
+<label for="url">Enlace de esta página (opcional, se agrega a los mensajes)</label>
+<input id="url" inputmode="url" placeholder="https://claude.ai/…">
+<button>Hacer el sorteo</button>
+<div id="ferr" class="err" aria-live="polite"></div>
+</form>
+<div id="done" hidden>
+<p>Sorteo listo. Manda a cada persona <b>solo su mensaje</b>, en privado. No abras los códigos de los demás.</p>
+<ul id="list"></ul>
+<button class="alt" id="again">Borrar y sortear de nuevo</button>
+</div>
+</section>
+</main>
+<script>
+const N=7,KEY='amigo-secreto-v1',$=id=>document.getElementById(id);
+const rnd=n=>{const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n};
+const mask=(b,s)=>b.map((x,i)=>x^((s*31+i*97+13)&255));
+function encode(pair){const b=[...new TextEncoder().encode(JSON.stringify(pair))],s=rnd(256),sum=b.reduce((a,x)=>(a+x)&255,0);
+  return [s,sum,...mask(b,s)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function decode(code){try{if(!/^([0-9a-f]{2}){3,}$/.test(code))return null;
+  const [s,sum,...m]=code.match(/../g).map(h=>parseInt(h,16)),b=mask(m,s);
+  if(b.reduce((a,x)=>(a+x)&255,0)!==sum)return null;
+  const p=JSON.parse(new TextDecoder().decode(new Uint8Array(b)));return Array.isArray(p)&&p.length===2?p:null}catch(e){return null}}
+function draw(names){let r;do{r=[...names];for(let i=r.length-1;i>0;i--){const j=rnd(i+1);[r[i],r[j]]=[r[j],r[i]]}}while(r.some((x,i)=>x===names[i]));return r}
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+const clean=v=>{const m=v.toLowerCase().match(/(?:#c-|^\s*(?:c-)?)([0-9a-f]+)\s*$/);return m?m[1]:''};
+
+$('open').onclick=()=>{const out=$('result');out.replaceChildren();const p=decode(clean($('code').value));
+  if(!p){out.append(el('div','Ese código no es válido. Cópialo completo y pégalo otra vez.','err'));return}
+  out.append(el('p','Hola, '+p[0]+'. Asegúrate de que nadie esté mirando tu pantalla.'));
+  const b=el('button','Mostrar mi amigo secreto');out.append(b);
+  b.onclick=()=>{const hide=el('button','Ocultar','alt');hide.onclick=()=>{out.replaceChildren();$('code').value=''};
+    out.replaceChildren(el('p',p[0]+', tu amigo secreto es:'),el('div',p[1],'name'),hide)}};
+
+for(let i=1;i<=N;i++){const l=el('label','Persona '+i);l.htmlFor='n'+i;const f=el('input');f.id='n'+i;f.maxLength=30;f.autocomplete='off';$('fields').append(l,f)}
+
+function show(data){$('form').hidden=true;$('done').hidden=false;$('list').replaceChildren(...data.map(d=>{
+  const li=el('li'),t=el('textarea'),b=el('button','Copiar mensaje','alt');t.readOnly=true;t.rows=4;t.setAttribute('aria-label','Mensaje para '+d.name);
+  t.value='Hola '+d.name+', este es tu amigo secreto. '+(d.url?'Entra aquí: '+d.url+' y pega':'Abre la página y pega')+' tu código: '+d.code;
+  b.type='button';b.onclick=()=>{const fail=()=>{t.select();b.textContent='Selecciónalo y cópialo'};
+    try{navigator.clipboard.writeText(t.value).then(()=>b.textContent='Copiado',fail)}catch(e){fail()}};
+  li.append(el('strong',d.name),t,b);return li}))}
+
+$('form').onsubmit=e=>{e.preventDefault();const names=[...Array(N)].map((_,i)=>$('n'+(i+1)).value.trim());
+  if(names.some(n=>!n)){$('ferr').textContent='Faltan nombres. Llena las 7 casillas.';return}
+  if(new Set(names.map(n=>n.toLowerCase())).size<N){$('ferr').textContent='Hay nombres repetidos. Agrega el apellido para distinguirlos.';return}
+  const url=$('url').value.trim().split('#')[0],to=draw(names),data=names.map((n,i)=>({name:n,code:encode([n,to[i]]),url}));
+  try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+  $('ferr').textContent='';show(data)};
+
+let armed=false;
+$('again').onclick=()=>{if(!armed){armed=true;$('again').textContent='Los códigos anteriores quedarán obsoletos. Toca otra vez para confirmar';return}
+  armed=false;$('again').textContent='Borrar y sortear de nuevo';try{localStorage.removeItem(KEY)}catch(e){}$('done').hidden=true;$('form').hidden=false;$('list').replaceChildren()};
+
+try{const d=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(d)&&d.length===N)show(d)}catch(e){}
+function fromHash(){const m=location.hash.match(/^#c-([0-9a-f]+)$/);if(m){$('code').value=m[1];$('org').hidden=true;$('open').click()}}
+addEventListener('hashchange',fromHash);fromHash();
+</script>
+</body>
+</html>
